@@ -10,6 +10,7 @@ Elle fonctionne dans le navigateur, sans compte ni serveur. Les données restent
 
 - Régler son régime : volume hebdomadaire, jours prestés, répartition, gestion de la pause
 - Définir un second régime sur une période de l'année, et des périodes exceptionnelles bornées par des dates
+- Ajouter ponctuellement un jour non presté (un mercredi exceptionnel), dont les heures vont entièrement dans l'écart
 - Encoder ses heures et voir, à tout moment, ce qu'il reste à prester et l'écart de la semaine
 - Reporter le solde d'une semaine ou d'un mois à l'autre, ou le remettre à zéro
 - Exporter et réimporter l'ensemble des données en JSON

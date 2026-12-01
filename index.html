@@ -123,6 +123,11 @@ main{display:block}
 .btn.rouge{background:transparent;color:var(--red);border:1px solid var(--red)}
 .btn:disabled{opacity:.4}
 .actions{display:grid;gap:9px;margin-top:14px}
+.jour-plus{margin-top:12px}
+.jour-plus .lbl{font-size:13px;color:var(--muted);margin-bottom:6px}
+.jour-plus .jours button{color:var(--text)}
+.retirer{background:none;border:0;padding:0;margin-top:6px;font-size:12.5px;
+  color:var(--muted);text-decoration:underline}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}
 
 nav.onglets{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(15,23,42,.95);
@@ -188,6 +193,7 @@ input[type="time"]::-webkit-calendar-picker-indicator{filter:invert(1) opacity(.
       <div class="ligne-info"><span>Volume de la semaine</span><b id="sVolume">0:00</b></div>
       <div id="ligneReport"></div>
       <div id="daysGrid"></div>
+      <div id="ajoutJour" class="jour-plus"></div>
     </div>
   </section>
 
@@ -323,6 +329,8 @@ input[type="time"]::-webkit-calendar-picker-indicator{filter:invert(1) opacity(.
       <h3>3. L'été et les périodes particulières</h3>
       <p>L'horaire d'été est un second régime, avec ses propres volume, jours et pause, actif entre deux dates. Les périodes exceptionnelles servent aux remplacements : une plage de dates avec son volume et ses jours, qui ne dérange rien en dehors d'elle.</p>
       <p>Chaque journée encodée retient le régime qui s'appliquait ce jour-là. Changer un réglage aujourd'hui ne fausse pas tes semaines passées.</p>
+
+      <p>Un jour en plus — un mercredi exceptionnel, par exemple — s'ajoute depuis la semaine, sous la liste des jours. Sa référence est de 0 : tout ce que tu y prestes s'ajoute à ton écart, et donc à ton solde si tu le reportes. Ces heures ne diminuent pas le reste à prester des autres jours.</p>
 
       <h3>4. Le report du solde</h3>
       <p>Trois façons de traiter l'écart d'une semaine. <em>Remis à zéro chaque semaine</em> convient si tu régules à l'intérieur de la semaine — une pause plus longue le vendredi pour compenser un lundi chargé. <em>Remis à zéro chaque mois</em> laisse jouer les compensations d'une semaine sur l'autre à l'intérieur du mois. <em>Cumulé</em> additionne tout sans jamais repartir de zéro, pour un compteur d'heures qui court.</p>
@@ -620,6 +628,10 @@ function texteFoot(d, ref){
     : "Référence " + minsVersTexte(ref,false);
 }
 
+/* Jour en plus : jour non presté d'après le régime, ajouté à la main.
+   Sa référence vaut 0 — tout ce qui y est presté va dans l'écart. */
+function estJourEnPlus(d, ref){ return ref === 0 && referenceRegime(d) === 0; }
+
 /* Met à jour une seule ligne, sans reconstruire les champs :
    sinon le sélecteur d'heure se referme à chaque tour de roulette. */
 function majLigne(d, ref, ligne){
@@ -628,21 +640,28 @@ function majLigne(d, ref, ligne){
   const ecart = total - ref;
   badge.textContent = saisi ? minsVersTexte(ecart, true) : "—:—";
   badge.className = "day-badge " + (saisi ? (ecart >= 0 ? "positive" : "negative") : "neutral");
-  ligne.querySelector(".day-foot").textContent = texteFoot(d, ref);
+  ligne.querySelector(".day-foot").textContent =
+    estJourEnPlus(d, ref) ? "Jour en plus" + (saisi ? " · presté " + minsVersTexte(total,false) : "")
+                          : texteFoot(d, ref);
+  const retirer = ligne.querySelector(".retirer");
+  if(retirer) retirer.hidden = saisi;
 }
 
 function majResume(){
   const lundi = lundiAffiche();
   const today = new Date(); today.setHours(0,0,0,0);
-  let preste = 0, attendu = 0, attenduEcoule = 0, presteEcoule = 0;
+  let preste = 0, attendu = 0, attenduEcoule = 0, presteEcoule = 0, enPlus = 0;
 
   joursSemaine(lundi).forEach(({d, ref})=>{
     const {total} = calcJour(d);
     attendu += ref; preste += total;
+    if(estJourEnPlus(d, ref)) enPlus += total;
     if(d <= today){ attenduEcoule += ref; presteEcoule += total; }
   });
 
-  const reste = Math.max(0, attendu - preste);
+  // Les heures d'un jour en plus partent en récupération :
+  // elles ne réduisent pas ce qu'il reste à prester sur les jours habituels.
+  const reste = Math.max(0, attendu - (preste - enPlus));
   const ecart = presteEcoule - attenduEcoule;
 
   document.getElementById("sPreste").textContent = minsVersTexte(preste, false);
@@ -684,6 +703,13 @@ function rendreSemaine(){
       <div class="day-inputs"></div>
       <div class="day-foot"></div>`;
 
+    if(estJourEnPlus(d, ref)){
+      const b = document.createElement("button");
+      b.className = "retirer"; b.textContent = "Retirer ce jour";
+      b.addEventListener("click", ()=>{ delete etat.jours[cle(d)]; sauver(); rendreSemaine(); });
+      ligne.appendChild(b);
+    }
+
     remplirChamps(ligne.querySelector(".day-inputs"), d, ref, ligne);
     majLigne(d, ref, ligne);
     grille.appendChild(ligne);
@@ -694,6 +720,8 @@ function rendreSemaine(){
       Vérifie tes jours prestés dans Réglages.</div>`;
   }
 
+  rendreAjoutJour(lundi);
+
   majResume();
   majSousTitre();
 
@@ -703,6 +731,27 @@ function rendreSemaine(){
     const ligneJour = grille.querySelector(".day-row.today");
     if(ligneJour) requestAnimationFrame(()=> ligneJour.scrollIntoView({block:"nearest"}));
   }
+}
+
+/* Boutons pour ajouter un jour non presté (un mercredi exceptionnel…) */
+function rendreAjoutJour(lundi){
+  const zone = document.getElementById("ajoutJour");
+  zone.innerHTML = "";
+  const affiches = joursSemaine(lundi).map(({d})=>d.getDay());
+  const manquants = OUVRES.filter(j=>!affiches.includes(j));
+  if(!manquants.length) return;
+  zone.innerHTML = `<div class="lbl">Tu travailles un jour en plus ?</div><div class="jours"></div>`;
+  const rangee = zone.querySelector(".jours");
+  manquants.forEach(j=>{
+    const b = document.createElement("button");
+    b.textContent = "+ " + JOURS_COURTS[j];
+    b.addEventListener("click", ()=>{
+      const d = plusJours(lundi, OUVRES.indexOf(j));
+      etat.jours[cle(d)] = {mode: etat.config.saisie, ref: 0};
+      sauver(); rendreSemaine();
+    });
+    rangee.appendChild(b);
+  });
 }
 
 function remplirChamps(conteneur, date, ref, ligne){
